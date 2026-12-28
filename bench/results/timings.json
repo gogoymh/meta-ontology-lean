@@ -1,10 +1,10 @@
 {
- "demo_seconds": 4,
+ "demo_seconds": 7,
  "demo_limit_seconds": 180,
- "lake_test_seconds": 101,
+ "lake_test_seconds": 162,
  "lake_test_limit_seconds": 300,
- "mutation_seconds": 320,
- "bench_seconds": 846,
+ "mutation_seconds": 730,
+ "bench_seconds": 1786,
  "bench_limit_seconds": 600,
  "machine": "Darwin arm64"
 }

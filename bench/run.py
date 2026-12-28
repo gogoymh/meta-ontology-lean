@@ -1306,18 +1306,44 @@ _before_lock = threading.Lock()
 
 
 def before_engine():
-    """The meta-ontology binary of BEFORE_ENGINE_COMMIT: a detached git worktree under
-    bench/data/work (ignored by git), built once with lake."""
-    d = os.path.join(WORK, "engine-" + BEFORE_ENGINE_COMMIT[:7])
-    exe = os.path.join(d, ".lake/build/bin/meta-ontology")
-    with _before_lock:
-        if not os.path.exists(exe):
-            if not os.path.isdir(d):
-                subprocess.run(["git", "-C", ROOT, "worktree", "add", "--detach", d, BEFORE_ENGINE_COMMIT],
-                               check=True, capture_output=True)
-            log(f"realdata: building the engine of {BEFORE_ENGINE_COMMIT[:7]} in {d}")
-            subprocess.run(["lake", "build", "meta-ontology"], cwd=d, check=True, capture_output=True)
-        return exe
+    """Share a completed binary across worktrees of the same repository."""
+    import fcntl
+    import hashlib
+    import platform
+    from pathlib import Path
+
+    git = ["git", "-C", ROOT]
+    common = subprocess.check_output(git + ["rev-parse", "--git-common-dir"], text=True).strip()
+    # The commit pins lean-toolchain. Account for local overrides and native builds.
+    env = {k: os.getenv(k) for k in ("ELAN_TOOLCHAIN", "LEAN_SYSROOT", "LEAN_CC",
+                                     "CC", "CFLAGS", "LDFLAGS", "SDKROOT")}
+    build = [platform.system(), platform.machine(), shutil.which("lake"), env]
+    key = hashlib.sha256(json.dumps(build, sort_keys=True).encode()).hexdigest()
+    cache = Path(ROOT, common).resolve() / "bench-engines" / BEFORE_ENGINE_COMMIT / key
+    cache.mkdir(parents=True, exist_ok=True)
+    exe = cache / "meta-ontology"
+
+    def ready(path):
+        return path.is_file() and path.stat().st_size > 0 and os.access(path, os.X_OK)
+
+    with _before_lock, (cache / "build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not ready(exe):
+            # Stage on the same filesystem so the rename publishes the binary atomically.
+            with tempfile.TemporaryDirectory(dir=cache) as d:
+                log(f"realdata: building the engine of {BEFORE_ENGINE_COMMIT[:7]} in {d}")
+                with tempfile.TemporaryFile() as archive:
+                    subprocess.run(git + ["archive", "--format=tar", BEFORE_ENGINE_COMMIT],
+                                   stdout=archive, check=True)
+                    archive.seek(0)
+                    subprocess.run(["tar", "-xf", "-"], stdin=archive, cwd=d, check=True)
+                subprocess.run(["lake", "build", "meta-ontology"], cwd=d, check=True,
+                               stdout=subprocess.DEVNULL)
+                built = Path(d, ".lake/build/bin/meta-ontology")
+                if not ready(built):
+                    raise RuntimeError(f"Lake did not produce an executable at {built}")
+                built.replace(exe)
+        return str(exe)
 
 
 def _ws_digest(ws):

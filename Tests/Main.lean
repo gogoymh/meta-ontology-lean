@@ -3753,6 +3753,59 @@ def testMinimalWeakening : TestM String := do
   ensure (weakEq.length == 1) s!"one mapping should be weakened with equal confidence, got {weakEq}"
   return s!"Org alone weakened to {(relOf fwd "Org").getD "none"}; Event and {subs.length} subclasses stay 'same'; verdicts identical in both orders (equal confidence: {weakEq} weakened)"
 
+def testQueryOaIntegerKeysPreserveExactAnswers : TestM String := do
+  let graph (keys : String) (properties : Array String) : String :=
+    let entities := properties.mapIdx fun i props =>
+      "{\"id\":\"m" ++ toString i ++ "\",\"type\":\"Member\",\"properties\":" ++ props ++ "}"
+    "{\"meta\":{\"contract\":\"ontology-anything-property-graph\",\"contract_version\":\"1.6\"}," ++
+      "\"schema\":{\"entity_types\":[{\"name\":\"Member\",\"keys\":" ++ keys ++
+      ",\"properties\":{\"member_id\":{\"type\":\"integer\",\"required\":true},\"group\":{\"type\":\"string\"}}}],\"relation_types\":[]}," ++
+      "\"entities\":[" ++ ",".intercalate entities.toList ++ "],\"relations\":[]}"
+  let mappings := "{\"mappings\":[{\"from\":\"left:Member\",\"to\":\"right:Member\",\"relation\":\"same\"}]}"
+  let spec := Json.mkObj [("queries", Json.arr #[Json.mkObj [
+    ("id", "members"), ("source_ontology", "left"), ("target_ontology", "right"),
+    ("completeness", "complete"), ("query", Json.mkObj [("kind", "class"), ("class", "left:Member")])]])]
+  let run (label left right : String) : TestM Json := do
+    let dir ← mkWs ("query-oa-keys-" ++ label) [
+      ("ontologies/left/property_graph.json", left), ("ontologies/right/property_graph.json", right),
+      ("decisions/mapping.json", mappings)]
+    let a ← analyze (← loadWorkspace dir)
+    let .ok result := runQuerySuite a spec | throw s!"{label}: runQuerySuite failed"
+    let #[query] := jArr result "queries" | throw s!"{label}: expected one query: {result.compress}"
+    return query
+  let expectFull (label left right : String) (expected : Array String) : TestM Unit := do
+    let query ← run label left right
+    ensure (jStr query "coverage" == some "full" &&
+        jStrs (query.getObjValD "observed_facts") "target_answers" == expected)
+      s!"{label}: expected full coverage with {expected}, got {query.compress}"
+  let expectWithheld (label left right reason : String) : TestM Unit := do
+    let query ← run label left right
+    ensure (jStr query "coverage" == some "withheld" && jStr query "reason" == some reason &&
+        (query.getObjValD "observed_facts").isNull)
+      s!"{label}: expected withheld coverage ({reason}), got {query.compress}"
+  let oneKey := graph "[\"member_id\"]"
+  let twoKeys := graph "[\"member_id\",\"group\"]"
+  let member (value : String) := "{\"member_id\":" ++ value ++ "}"
+  let large := oneKey #[member "1212345678901234561", member "1212345678901234562"]
+  expectFull "adjacent" large large #["1212345678901234561", "1212345678901234562"]
+  let mixed := twoKeys #["{\"member_id\":-9223372036854775808,\"group\":\" A \"}",
+    "{\"member_id\":0,\"group\":\"B\"}", "{\"member_id\":18446744073709551615,\"group\":\"C\"}"]
+  expectFull "composite" mixed mixed #["-9223372036854775808 |  A ", "0 | B", "18446744073709551615 | C"]
+  let badKey := "left: missing or ambiguous graph key"
+  for (label, value) in [("array", "[1]"), ("object", "{\"id\":1}")] do
+    expectWithheld label (oneKey #[member value]) large "left: non-scalar graph attribute"
+  for (label, value) in [("null", "null"),
+      ("boolean", "true"), ("fraction", "1212345678901234561.1"), ("blank", "\"  \"")] do
+    expectWithheld label (oneKey #[member value]) large badKey
+  expectWithheld "missing" (twoKeys #[member "1"]) mixed badKey
+  expectWithheld "separator" (twoKeys #["{\"member_id\":1,\"group\":\"A | B\"}"]) mixed badKey
+  expectWithheld "duplicate" (oneKey #[member "1212345678901234561", member "1212345678901234561"])
+    large "left: duplicate graph key"
+  expectWithheld "string-number-collision"
+    (oneKey #[member "1212345678901234561", member "\"1212345678901234561\""])
+    large "left: duplicate graph key"
+  return "exact adjacent integers and composite keys; invalid and duplicate keys withheld"
+
 /-- Cross-ontology queries must withhold coverage for untrusted `unconfirmed` (`power_zero`)
 mappings and for scope-mismatched ontologies without a justified bridge, recovering `full`
 coverage once a justified bridge is provided. -/
@@ -6806,6 +6859,7 @@ def tests : List TestCase := [
   ⟨"label_candidates_numbered_iris", testLabelCandidates⟩,
   ⟨"synonym_candidates_labels_first", testSynonymCandidates⟩,
   ⟨"query_withholds_unverified_and_scope_blocked", testQueryWithholdsUnverifiedAndScopeBlocked⟩,
+  ⟨"query_oa_integer_keys_preserve_exact_answers", testQueryOaIntegerKeysPreserveExactAnswers⟩,
   ⟨"export_apply_lean_mappings_contract", testExportApplyLeanMappings⟩,
   ⟨"concepts_known_entities_and_relation_types", testConceptsKnownEntitiesAndRelations⟩,
   ⟨"diffind_and_owl_readers_wine_zero_unread", testDiffIndAndWineUnread⟩,

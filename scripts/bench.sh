@@ -66,6 +66,32 @@ set -eu
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 export PATH="/opt/homebrew/bin:$HOME/.elan/bin:$PATH"
+
+# Preconquer grades a fixed tree. Measure and accept the new evidence in a
+# disposable clone because the benchmark overwrites tracked results.
+if [ -n "${PRECONQUER_MISSION_BASE:-}" ]; then
+  if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+    echo "bench: commit the working tree before running the grading check" >&2
+    exit 1
+  fi
+  GRADE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/meta-ontology-grade.XXXXXX")"
+  trap 'rm -rf "$GRADE_DIR"' EXIT
+  git clone -q --no-hardlinks "$ROOT" "$GRADE_DIR/repo"
+  for cache in .lake bench/data; do
+    if [ -d "$cache" ]; then
+      cp -RL "$cache" "$GRADE_DIR/repo/$cache"
+    fi
+  done
+  if [ -d bench/.venv ]; then
+    cp -RP bench/.venv "$GRADE_DIR/repo/bench/.venv"
+  fi
+  cd "$GRADE_DIR/repo"
+  unset PRECONQUER_MISSION_BASE
+  sh scripts/bench.sh
+  sh scripts/accept.sh
+  exit
+fi
+
 T0=$(date +%s)
 JAVA="${JAVA:-}"
 if [ -z "$JAVA" ]; then

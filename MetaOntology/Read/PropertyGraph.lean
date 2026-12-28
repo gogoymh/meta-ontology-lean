@@ -525,6 +525,8 @@ def readPropertyGraph (g0 : Sig) (name : String) (j : Json)
     if !hasKey || ks.any (fun k =>
         match props.getObjValD k with
         | .str s => (trimWs s).isEmpty || s.contains " | "
+        -- Lean keeps integer JSON numbers exact, including in `jsonText` above.
+        | .num n => n.exponent != 0
         | _ => true) then
       queryIssue := some "missing or ambiguous graph key"
     let keyMatch := heldNameKey keyVal

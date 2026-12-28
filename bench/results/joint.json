@@ -1,6 +1,6 @@
 {
  "candidates": 280,
- "check_seconds": 115.3,
+ "check_seconds": 149.6,
  "check_seconds_limit": 60,
  "compared_with": "the union of the ra1 '=' correspondences between classes of the 21 pairs; pairwise is oaei.json micro (each pair checked alone)",
  "hermit": {
@@ -43,14 +43,14 @@
   "reference": 259,
   "selected": 281
  },
- "peak_rss_mb": 234,
+ "peak_rss_mb": 230,
  "phase_seconds": {
-  "items": 2.6,
-  "minimal weakening": 96.1,
-  "minimal weakening relations": 27.2,
-  "minimal weakening retry": 31.0,
-  "power": 11.5,
-  "selection": 3.9
+  "items": 2.8,
+  "minimal weakening": 122.0,
+  "minimal weakening relations": 20.3,
+  "minimal weakening retry": 24.3,
+  "power": 14.5,
+  "selection": 9.2
  },
  "proposals": 281,
  "residual": 0,

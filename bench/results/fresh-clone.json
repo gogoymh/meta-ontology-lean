@@ -1,6 +1,6 @@
 {
- "commit": "73b57e4",
+ "commit": "bb6f75d",
  "same_as_expected": true,
- "seconds": 64,
+ "seconds": 69,
  "steps": "git clone, lake build, meta-ontology check demo, compare with demo/expected/report.json"
 }

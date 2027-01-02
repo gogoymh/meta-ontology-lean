@@ -4,6 +4,8 @@
 
 <img src="docs/assets/banner.gif" alt="Meta Ontology Lean" width="100%">
 
+<p><a href="https://goyodrive.com/product/preconquer/"><img src="https://raw.githubusercontent.com/preconquer/preconquer/main/assets/icon.png" width="20" height="20" align="middle" alt="Preconquer helm"> Built with Preconquer</a></p>
+
 ### Connect ontologies across communities, with Lean as a judge
 
 Read fourteen schema formats in pure [Lean 4](https://lean-lang.org/), check proposed mappings against both sides' rules and data, check what a converter lost or added, and write kernel-checked proofs and tamper-evident certificates for every proved item.
